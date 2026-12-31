@@ -4,6 +4,18 @@ from werkzeug.exceptions import HTTPException
 import numpy as np
 import base64,io,json,onnxruntime as ort
 from pathlib import Path
+from itertools import count
+import sys,time
+
+# Record aggregate process measurements only. Never log images or scores.
+requests_served=count(1)
+def record_usage():
+    n=next(requests_served)
+    if sys.platform.startswith("linux") and n % 100 == 1:
+        import resource
+        peak=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        print(f"cxr_resources predictions={n} peak_rss_KiB={peak} cpu_seconds={time.process_time():.4f}",flush=True)
+
 
 app=Flask(__name__)
 app.config['MAX_CONTENT_LENGTH']=8*1024*1024
@@ -40,6 +52,7 @@ def predict():
         p=float(1/(1+np.exp(float(a-b))))
         if not np.isfinite(p): raise ValueError()
     except Exception: return jsonify(error='Prediction unavailable'),500
+    record_usage()
     return jsonify(label=cfg['classes'][int(p>=cfg['threshold'])],pneumonia_score=p,warning=warning)
 
 if __name__=='__main__':
