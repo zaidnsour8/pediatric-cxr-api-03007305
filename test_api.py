@@ -27,6 +27,33 @@ class Service(unittest.TestCase):
         self.assertEqual(labels,set(app.cfg['classes']))
     def test_jpeg(self):
         self.assertEqual(self.post(sample('JPEG')).status_code,200)
+    def test_unsupported_gif(self):
+        buf=io.BytesIO()
+        Image.new('L',(32,32),128).save(buf,format='GIF')
+        payload={'image':base64.b64encode(buf.getvalue()).decode('ascii')}
+        with patch.object(app,'session') as model:
+            response=self.post(payload)
+            self.assertEqual(response.status_code,400)
+            self.assertIn('error',response.get_json())
+            model.run.assert_not_called()
+
+    def test_pixel_limit(self):
+        with patch.object(app,'session') as model:
+            model.run.return_value=[np.array([[1.,0.]],dtype=np.float32)]
+            for width,status in [(4000,200),(4001,400)]:
+                with self.subTest(width=width):
+                    buf=io.BytesIO()
+                    Image.new('L',(width,4000),128).save(buf,format='PNG')
+                    payload={'image':base64.b64encode(buf.getvalue()).decode('ascii')}
+                    self.assertLess(len(app.app.json.dumps(payload)),app.app.config['MAX_CONTENT_LENGTH'])
+                    response=self.post(payload)
+                    self.assertEqual(response.status_code,status)
+                    if status==400:
+                        self.assertIn('error',response.get_json())
+                    else:
+                        model.run.assert_called_once()
+            model.run.assert_called_once()
+
     def test_schema(self):
         for body in [{},[],{'image':None},{'image':4},{'image':'a','x':1}]:
             with self.subTest(body=body):
