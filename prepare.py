@@ -34,5 +34,27 @@ with open('data/manifest.csv','w',newline='') as f:
     out=csv.writer(f)
     out.writerow(['file','group','label','split'])
     for n,g,y in rows: out.writerow([n,g,y,assign[g]])
+# Check the exported split manifest.
+from collections import Counter
+
+counts = {name: Counter() for name in ("train", "val", "test")}
+group_split = {}
+with open("data/manifest.csv", newline="", encoding="utf-8-sig") as source:
+    for row in csv.DictReader(source):
+        group = row["group"].strip()
+        part = row["split"]
+        label = row["label"]
+        if not group or part not in counts or label not in ("0", "1"):
+            raise ValueError("Invalid manifest row")
+        previous = group_split.setdefault(group, part)
+        if previous != part:
+            raise ValueError(f"Group {group} occurs in {previous} and {part}")
+        counts[part][label] += 1
+
+for part, c in counts.items():
+    if not c["0"] or not c["1"]:
+        raise ValueError(f"Missing class in {part}")
+    print(part, "normal", c["0"], "pneumonia", c["1"], "total", sum(c.values()))
+print("No group overlap. Unique groups:", len(group_split))
 np.savez('data/internal.npz',x=np.array(images),y=[r[2] for r in rows],split=[assign[g] for n,g,y in rows])
 print(len(images),len(groups))
